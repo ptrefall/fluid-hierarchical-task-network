@@ -570,6 +570,37 @@ namespace Fluid_HTN.UnitTests
         }
 
         /// <summary>
+        /// Verifies that LastStatus reports Failure when a running task is aborted because an executing condition failed.
+        /// Without immediate replan, the abort leaves the planner with an empty plan until the next tick, so LastStatus
+        /// must not keep the stale Continue value from the previous update.
+        /// </summary>
+        [TestMethod]
+        public void ExecutingConditionFailedSetsLastStatusFailure_ExpectedBehavior()
+        {
+            var ctx = new MyContext();
+            ctx.Init();
+            ctx.Done = true;
+            var planner = new Planner<MyContext>();
+            var domain = new Domain<MyContext>("Test");
+            var task1 = new Selector() { Name = "Test" };
+            var task2 = new PrimitiveTask() { Name = "Sub-task" };
+            task2.SetOperator(new FuncOperator<MyContext>((context) => TaskStatus.Continue));
+            task2.AddExecutingCondition(new FuncCondition<MyContext>("TestCondition", context => context.Done));
+            domain.Add(domain.Root, task1);
+            domain.Add(task1, task2);
+
+            planner.Tick(domain, ctx);
+            Assert.AreEqual(TaskStatus.Continue, ctx.PlannerState.LastStatus);
+
+            ctx.Done = false;
+            planner.Tick(domain, ctx, allowImmediateReplanAndExecute: false);
+
+            Assert.AreEqual(TaskStatus.Failure, ctx.PlannerState.LastStatus);
+            Assert.IsNull(ctx.PlannerState.CurrentTask);
+            Assert.AreEqual(0, ctx.PlannerState.Plan.Count);
+        }
+
+        /// <summary>
         /// Verifies that the planner can find a better plan when planning conditions change and the current operator returns Continue.
         /// When world state changes affect planning conditions, the planner can trigger replanning while a task continues executing.
         /// The planner uses Method Traversal Record (MTR) comparison to decide whether new plans are better than existing ones.

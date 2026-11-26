@@ -414,6 +414,7 @@ namespace FluidHTN
                 {
                     ctx.PlannerState.OnCurrentTaskExecutingConditionFailed?.Invoke(task, condition);
 
+                    ctx.PlannerState.LastStatus = TaskStatus.Failure;
                     AbortTask(ctx, task);
 
                     if (allowImmediateReplanAndExecute)
